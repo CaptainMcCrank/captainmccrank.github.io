@@ -1,0 +1,400 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dancing Robot</title>
+<style>
+  html, body {
+    margin: 0;
+    height: 100%;
+    overflow: hidden;
+    /* paper, slightly darker toward the edges */
+    background: radial-gradient(ellipse at 50% 45%, #e6e6e1 0%, #d9d9d4 60%, #c9c9c4 100%);
+  }
+  canvas {
+    display: block;
+    position: fixed;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    touch-action: none;
+    cursor: pointer;
+  }
+  /* Only becomes visible if the artwork has not started after a few seconds
+     (for example: no internet connection, so three.js could not be loaded). */
+  #notice {
+    position: fixed;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 2rem;
+    text-align: center;
+    color: #333;
+    font: 16px/1.5 Georgia, serif;
+    opacity: 0;
+    animation: showNotice 0.6s ease 4s forwards;
+    pointer-events: none;
+  }
+  @keyframes showNotice { to { opacity: 1; } }
+</style>
+</head>
+<body>
+<div id="notice">The robot could not start.<br>It needs an internet connection (to load three.js) and a browser with WebGL.</div>
+
+<script type="module">
+import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js';
+
+/* ------------------------------------------------------------------
+   SETTINGS — the easy things to change
+------------------------------------------------------------------ */
+const SETTINGS = {
+  paper:      '#f6f5f0',   // colour of the robot's body
+  ink:        '#16130f',   // colour of the outlines, eyes and smile
+  heart:      '#f6f5f0',   // colour of the little heart (try '#e5484d')
+  lineWidth:  0.05,        // thickness of the ink outline
+  tempo:      112,         // dance speed, in beats per minute
+  energy:     1.0,         // how big the dance moves are (0.5 = shy, 1.5 = wild)
+  cameraSway: 0.5          // how far the view swings when you move the mouse
+};
+
+/* ------------------------------------------------------------------
+   Renderer, scene, camera, light
+------------------------------------------------------------------ */
+const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+renderer.setSize(window.innerWidth, window.innerHeight);
+renderer.setClearColor(0x000000, 0);          // see-through, so the paper shows behind
+document.body.appendChild(renderer.domElement);
+
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(38, window.innerWidth / window.innerHeight, 0.1, 100);
+
+scene.add(new THREE.AmbientLight(0xffffff, 2.0));
+const sun = new THREE.DirectionalLight(0xffffff, 1.5);
+sun.position.set(-4, 8, 9);
+scene.add(sun);
+
+/* ------------------------------------------------------------------
+   Building blocks.
+   Every part is a pale shape wrapped in a slightly larger black shell
+   that is only visible from behind — that shell is the "ink outline".
+------------------------------------------------------------------ */
+const T = SETTINGS.lineWidth;
+const paperMat = new THREE.MeshLambertMaterial({ color: SETTINGS.paper });
+const inkMat   = new THREE.MeshBasicMaterial({ color: SETTINGS.ink });
+const shellMat = new THREE.MeshBasicMaterial({ color: SETTINGS.ink, side: THREE.BackSide });
+
+function part(shape, shell, material = paperMat) {
+  const mesh = new THREE.Mesh(shape, material);
+  mesh.add(new THREE.Mesh(shell, shellMat));
+  return mesh;
+}
+const box  = (w, h, d) => part(new THREE.BoxGeometry(w, h, d), new THREE.BoxGeometry(w + 2 * T, h + 2 * T, d + 2 * T));
+const tube = (r, h)    => part(new THREE.CylinderGeometry(r, r, h, 24), new THREE.CylinderGeometry(r + T, r + T, h + 2 * T, 24));
+const ball = (r)       => part(new THREE.SphereGeometry(r, 24, 16), new THREE.SphereGeometry(r + T, 24, 16));
+const ring = (R, r, arc = Math.PI * 2) =>
+  part(new THREE.TorusGeometry(R, r, 12, 36, arc), new THREE.TorusGeometry(R, r + T, 12, 36, arc));
+const dot  = (r) => new THREE.Mesh(new THREE.SphereGeometry(r, 16, 12), inkMat);
+
+function at(obj, x, y, z, parent) {
+  obj.position.set(x, y, z);
+  parent.add(obj);
+  return obj;
+}
+function group(x, y, z, parent) {
+  return at(new THREE.Group(), x, y, z, parent);
+}
+
+/* ------------------------------------------------------------------
+   The robot (floor is at height 0; the robot faces the camera)
+------------------------------------------------------------------ */
+const robot = group(0, 0, 0, scene);          // whole robot: slides, jumps, spins
+
+// --- legs: short posts with a cuff band and a blocky foot ---
+function makeLeg(x) {
+  const leg = group(x, 1.5, 0, robot);        // pivot at the hip
+  at(box(0.58, 1.25, 0.58), 0, -0.55, 0, leg);
+  at(box(0.74, 0.17, 0.74), 0, -0.62, 0, leg);
+  at(box(0.76, 0.36, 1.1), 0, -1.32, 0.22, leg);
+  return leg;
+}
+const legL = makeLeg(-0.72);
+const legR = makeLeg(0.72);
+
+// --- hips: everything above the legs hangs off this ---
+const hips = group(0, 1.45, 0, robot);
+
+// torso with the inset panel and corner rivets
+at(box(3.0, 2.35, 1.5), 0, 1.175, 0, hips);
+at(box(2.2, 1.55, 0.06), 0, 1.02, 0.76, hips);
+for (const [x, y] of [[-1.3, 0.2], [1.3, 0.2], [1.3, 2.15], [-1.3, 2.15]]) {
+  at(dot(0.05), x, y, 0.76, hips);
+}
+// shoulder pads
+at(box(0.3, 0.8, 0.62), -1.66, 1.85, 0, hips);
+at(box(0.3, 0.8, 0.62),  1.66, 1.85, 0, hips);
+// neck
+at(box(0.95, 0.6, 0.6), 0, 2.55, 0, hips);
+
+// --- arms: upper arm, elbow cuff, forearm, wrist cuff, C-shaped claw ---
+function makeArm(side) {
+  const arm = group(side * 1.84, 2.0, 0, hips);     // pivot at the shoulder
+  at(ball(0.2), 0, 0, 0, arm);
+  at(tube(0.12, 0.95), 0, -0.5, 0, arm);
+  const elbow = group(0, -1.0, 0, arm);             // pivot at the elbow
+  at(box(0.38, 0.2, 0.38), 0, 0, 0, elbow);
+  at(tube(0.12, 0.8), 0, -0.45, 0, elbow);
+  at(box(0.42, 0.18, 0.42), 0, -0.88, 0, elbow);
+  const arc = Math.PI * 1.3;
+  const claw = at(ring(0.29, 0.1, arc), 0, -1.27, 0, elbow);
+  claw.rotation.z = Math.PI / 2 - arc / 2;          // opening points down
+  return { arm, elbow };
+}
+const armL = makeArm(-1);
+const armR = makeArm(1);
+
+// --- head ---
+const neckJoint = group(0, 2.8, 0, hips);           // pivot at the bottom of the head
+const head = group(0, 0.75, 0, neckJoint);          // centre of the head
+at(box(3.2, 1.5, 1.6), 0, 0, 0, head);
+
+// eyes (big black discs) and a tiny smile
+const eyes = [];
+for (const x of [-0.82, 0.82]) {
+  const eye = at(dot(0.29), x, 0.04, 0.8, head);
+  eye.scale.z = 0.2;
+  eyes.push(eye);
+}
+const smile = at(new THREE.Mesh(new THREE.TorusGeometry(0.13, 0.024, 8, 20, Math.PI), inkMat), 0, -0.2, 0.81, head);
+smile.rotation.z = Math.PI;
+
+// rivets in the corners of the face
+for (const [x, y] of [[-1.45, -0.6], [1.45, -0.6], [1.45, 0.6], [-1.45, 0.6]]) {
+  at(dot(0.05), x, y, 0.8, head);
+}
+// ears: a disc with a knob on each side
+for (const s of [-1, 1]) {
+  const ear = at(tube(0.42, 0.16), s * 1.68, 0, 0, head);
+  ear.rotation.z = Math.PI / 2;
+  at(ball(0.17), s * 1.86, -0.05, 0, head);
+}
+// antenna: little base, thin leaning rod, ring on the end
+at(box(0.34, 0.24, 0.34), 0.9, 0.85, 0, head);
+const antenna = group(0.9, 0.95, 0, head);
+antenna.rotation.z = -0.62;
+at(new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 1.5, 10), inkMat), 0, 0.75, 0, antenna);
+at(ring(0.17, 0.05), 0, 1.64, 0, antenna);
+
+// the little heart floating beside the antenna
+const heartShape = new THREE.Shape();
+heartShape.moveTo(0, -0.5);
+heartShape.bezierCurveTo(-0.9, 0.1, -0.5, 0.75, 0, 0.3);
+heartShape.bezierCurveTo(0.5, 0.75, 0.9, 0.1, 0, -0.5);
+const heartGeo = new THREE.ExtrudeGeometry(heartShape, { depth: 0.2, bevelEnabled: false, curveSegments: 20 });
+heartGeo.center();
+const heart = new THREE.Mesh(heartGeo, new THREE.MeshLambertMaterial({ color: SETTINGS.heart }));
+const heartShell = new THREE.Mesh(heartGeo, shellMat);
+heartShell.scale.set(1.2, 1.2, 1.5);
+heart.add(heartShell);
+const heartHolder = group(2.3, 1.45, 0, head);
+heartHolder.rotation.z = -0.25;
+heartHolder.add(heart);
+
+/* ------------------------------------------------------------------
+   Scribbled shadow on the floor, drawn like a pen going back and forth
+------------------------------------------------------------------ */
+function makeScribble() {
+  const c = document.createElement('canvas');
+  c.width = 1024; c.height = 384;
+  const g = c.getContext('2d');
+  g.strokeStyle = SETTINGS.ink;
+  g.lineWidth = 3;
+  g.lineCap = 'round';
+  g.lineJoin = 'round';
+  g.beginPath();
+  for (let i = 0; i <= 1400; i++) {
+    const a = i / 1400 * 62;
+    const reach = 0.46 * (0.72 + 0.28 * Math.sin(a * 0.37 + 1.3));
+    const x = 512 + 1024 * reach * Math.sin(a + 0.6 * Math.sin(a * 0.31));
+    const y = 192 + 150 * Math.sin(a * 0.113 + 0.4) * Math.cos(a * 0.031) + 22 * Math.sin(a * 2.0 + 0.7);
+    if (i === 0) g.moveTo(x, y); else g.lineTo(x, y);
+  }
+  g.stroke();
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 4;
+  return tex;
+}
+const scribble = new THREE.Mesh(
+  new THREE.PlaneGeometry(10.5, 3.9),
+  new THREE.MeshBasicMaterial({ map: makeScribble(), transparent: true, depthWrite: false })
+);
+scribble.rotation.x = -Math.PI / 2;
+scribble.position.set(0, 0.01, 0.4);
+scribble.renderOrder = -1;
+scene.add(scribble);
+
+/* ------------------------------------------------------------------
+   Mouse / touch: move to look around, click to make the robot twirl
+------------------------------------------------------------------ */
+let pointerX = 0, pointerY = 0;
+let twirlStart = -10;
+window.addEventListener('pointermove', (e) => {
+  pointerX = (e.clientX / window.innerWidth) * 2 - 1;
+  pointerY = (e.clientY / window.innerHeight) * 2 - 1;
+});
+window.addEventListener('pointerdown', () => {
+  if (time - twirlStart > 0.9) twirlStart = time;
+});
+
+let cameraDistance = 16;
+function resize() {
+  const w = window.innerWidth, h = window.innerHeight;
+  renderer.setSize(w, h);
+  camera.aspect = w / h;
+  cameraDistance = 16 * Math.max(1, 0.85 / camera.aspect);   // step back on narrow windows
+  camera.updateProjectionMatrix();
+}
+window.addEventListener('resize', resize);
+resize();
+
+/* ------------------------------------------------------------------
+   The dance.
+   Time is counted in beats. The routine has four moves of 8 beats each,
+   and the robot blends smoothly from one move into the next.
+------------------------------------------------------------------ */
+const smooth = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+const PI = Math.PI, TAU = Math.PI * 2;
+
+// how much of move number k is "switched on" right now (0..1)
+function moveWeight(k, where) {
+  let s = where - k;                    // position inside move k, wrapped to -2..2
+  if (s >= 2) s -= 4;
+  if (s < -2) s += 4;
+  return smooth(-0.05, 0.05, s) - smooth(0.95, 1.05, s);
+}
+
+const pose = {};
+function clearPose() {
+  pose.slide = 0; pose.jump = 0; pose.turn = 0;      // whole body
+  pose.lean = 0; pose.twist = 0;                     // upper body
+  pose.armLx = 0; pose.armLz = 0; pose.armRx = 0; pose.armRz = 0;
+  pose.elbowL = 0; pose.elbowR = 0;
+  pose.stepL = 0; pose.stepR = 0;
+}
+function blend(weight, move) {
+  if (weight <= 0) return;
+  for (const key in move) pose[key] += weight * move[key];
+}
+
+let time = 0;
+let last = performance.now();
+let smoothCamX = 0, smoothCamY = 0;
+
+function frame(now) {
+  requestAnimationFrame(frame);
+  const dt = Math.min((now - last) / 1000, 0.05);
+  last = now;
+  time += dt;
+
+  const E = SETTINGS.energy;
+  const b = time * SETTINGS.tempo / 60;        // beats since the start
+  const where = (b / 8) % 4;                   // which of the four moves we are in
+  const side = Math.sin(PI * b);               // swings left/right, one side per beat
+  const pulse = Math.sin(TAU * b);             // one full wobble per beat
+
+  clearPose();
+
+  // Move 1 — the groove: step side to side, pumping the arms
+  blend(moveWeight(0, where), {
+    slide: 0.45 * side, lean: -0.08 * side,
+    armRx: -0.8 * side, armLx: 0.8 * side, armRz: 0.3, armLz: -0.3,
+    elbowR: -0.7 - 0.3 * side, elbowL: -0.7 + 0.3 * side,
+    stepR: 0.28 * Math.max(0, side), stepL: 0.28 * Math.max(0, -side)
+  });
+  // Move 2 — hands in the air, waving together
+  blend(moveWeight(1, where), {
+    slide: 0.3 * side, lean: 0.12 * side,
+    armRz: 2.5 + 0.3 * pulse, armLz: -2.5 + 0.3 * pulse,
+    elbowR: -0.25, elbowL: -0.25,
+    stepR: 0.15 * Math.max(0, side), stepL: 0.15 * Math.max(0, -side)
+  });
+  // Move 3 — the twist: body one way, feet the other, elbows tucked in
+  blend(moveWeight(2, where), {
+    twist: 0.55 * side, turn: -0.2 * side,
+    armRx: -0.5 + 0.25 * side, armLx: -0.5 - 0.25 * side, armRz: 0.45, armLz: -0.45,
+    elbowR: -1.3, elbowL: -1.3
+  });
+  // Move 4 — a slow spin with arms out, then hops
+  const w4 = moveWeight(3, where);
+  blend(w4, {
+    jump: 0.45 * Math.abs(side) * smooth(0.45, 0.55, where - 3),
+    armRz: 1.3 + 0.2 * pulse, armLz: -1.3 - 0.2 * pulse,
+    elbowR: -0.3, elbowL: -0.3
+  });
+  const spin = (where >= 3) ? TAU * smooth(0, 0.5, where - 3) : 0;
+
+  // An extra twirl and hop whenever the robot is clicked
+  const tw = (time - twirlStart) / 0.8;
+  const twirl = (tw >= 0 && tw < 1) ? TAU * smooth(0, 1, tw) : 0;
+  const twirlHop = (tw >= 0 && tw < 1) ? 0.6 * Math.sin(PI * tw) : 0;
+
+  // ---- apply the pose to the joints ----
+  const dip = 0.5 + 0.5 * Math.cos(TAU * b);            // 1 right on the beat, 0 in between
+  robot.position.x = pose.slide * E;
+  robot.position.y = pose.jump * E + twirlHop;
+  robot.rotation.y = pose.turn * E + spin + twirl;
+
+  hips.position.y = 1.45 - 0.13 * E * dip;              // knees bend on every beat
+  hips.rotation.z = pose.lean * E;
+  hips.rotation.y = pose.twist * E;
+
+  armL.arm.rotation.set(pose.armLx * E, 0, pose.armLz);
+  armR.arm.rotation.set(pose.armRx * E, 0, pose.armRz);
+  armL.elbow.rotation.x = pose.elbowL;
+  armR.elbow.rotation.x = pose.elbowR;
+
+  legL.position.y = 1.5 + pose.stepL * E;
+  legR.position.y = 1.5 + pose.stepR * E;
+  legL.rotation.x = -0.5 * pose.stepL * E;
+  legR.rotation.x = -0.5 * pose.stepR * E;
+
+  // head bobs and tilts, antenna wobbles a moment later, heart beats
+  neckJoint.rotation.x = 0.07 * E * pulse;
+  neckJoint.rotation.z = 0.1 * E * side;
+  antenna.rotation.z = -0.62 - 0.16 * E * Math.sin(TAU * b - 0.9);
+  antenna.rotation.x = 0.1 * E * Math.sin(PI * b - 0.9);
+  const beat = Math.pow(dip, 6);
+  heart.scale.setScalar(0.42 * (1 + 0.22 * beat));
+  heartHolder.position.y = 1.45 + 0.1 * Math.sin(time * 1.7);
+  heartHolder.rotation.y = 0.5 * Math.sin(time * 1.1);
+
+  // blink now and then
+  const blink = (time % 3.7) < 0.12 ? 0.12 : 1;
+  eyes[0].scale.y = eyes[1].scale.y = blink;
+
+  // the shadow shrinks a little when the robot is in the air
+  const air = 1 - 0.25 * Math.min(1, robot.position.y);
+  scribble.scale.set(air, air, 1);
+
+  // camera drifts gently and follows the mouse
+  smoothCamX += (pointerX - smoothCamX) * Math.min(1, dt * 3);
+  smoothCamY += (pointerY - smoothCamY) * Math.min(1, dt * 3);
+  const angle = smoothCamX * SETTINGS.cameraSway + 0.12 * Math.sin(time * 0.3);
+  camera.position.set(
+    Math.sin(angle) * cameraDistance,
+    4.6 - smoothCamY * 1.6 * SETTINGS.cameraSway,
+    Math.cos(angle) * cameraDistance
+  );
+  camera.lookAt(0, 3.9, 0);
+
+  renderer.render(scene, camera);
+}
+
+document.getElementById('notice').remove();
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>
