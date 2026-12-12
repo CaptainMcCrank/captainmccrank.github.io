@@ -1,0 +1,19 @@
+robot.html
+  s_cbc60cb9a6bf97::t_fb4acf32a42774 1-400
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "07648c0e6a7b5122b34fd66f2196770c8aab1c96",
+  "prompts": {},
+  "sessions": {
+    "s_cbc60cb9a6bf97": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "a3a6a9b3-9daa-4e63-9848-4fa3eb1e3785",
+        "model": "unknown"
+      },
+      "human_author": "CaptainMcCrank <patrickmccanna@gmail.com>"
+    }
+  }
+}
