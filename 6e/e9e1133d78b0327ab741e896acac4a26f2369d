@@ -1,0 +1,19 @@
+robot.html
+  s_cbc60cb9a6bf97::t_fc6f84e77e48e3 59,131-133,175-185,218-231,267-268,272-283,287-294,296-300,302-303,392-409,436-439,442,450-477
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "6ee9e1133d78b0327ab741e896acac4a26f2369d",
+  "prompts": {},
+  "sessions": {
+    "s_cbc60cb9a6bf97": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "a3a6a9b3-9daa-4e63-9848-4fa3eb1e3785",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "CaptainMcCrank <patrickmccanna@gmail.com>"
+    }
+  }
+}
